@@ -1,0 +1,155 @@
+/**
+ * Auto Task Generation System
+ * Generates workflow tasks based on project type, deadline, and team size
+ */
+
+const WORKFLOW_TEMPLATES = {
+  web: {
+    design: [
+      { title: 'Homepage Design', estimatedHours: 8 },
+      { title: 'Inner Page Design', estimatedHours: 6 },
+      { title: 'Mobile Responsive Design', estimatedHours: 4 },
+      { title: 'UI Component Library', estimatedHours: 4 },
+    ],
+    development: [
+      { title: 'Frontend Development', estimatedHours: 16 },
+      { title: 'Backend API Development', estimatedHours: 20 },
+      { title: 'Database Setup & Integration', estimatedHours: 8 },
+      { title: 'Admin Panel Development', estimatedHours: 12 },
+      { title: 'Authentication System', estimatedHours: 6 },
+    ],
+    testing: [
+      { title: 'Unit Testing', estimatedHours: 6 },
+      { title: 'Bug Fixing', estimatedHours: 8 },
+      { title: 'Cross-Browser Testing', estimatedHours: 4 },
+      { title: 'Mobile Testing', estimatedHours: 4 },
+      { title: 'Performance Testing', estimatedHours: 3 },
+    ],
+    delivery: [
+      { title: 'Final Deployment', estimatedHours: 4 },
+      { title: 'Client Review & Feedback', estimatedHours: 3 },
+      { title: 'Final Revisions', estimatedHours: 6 },
+      { title: 'Project Handover & Documentation', estimatedHours: 3 },
+    ],
+  },
+  mobile: {
+    design: [
+      { title: 'App UI/UX Design', estimatedHours: 10 },
+      { title: 'Splash Screen & Onboarding', estimatedHours: 4 },
+      { title: 'Icon & Asset Design', estimatedHours: 3 },
+    ],
+    development: [
+      { title: 'App Architecture Setup', estimatedHours: 6 },
+      { title: 'Core Features Development', estimatedHours: 24 },
+      { title: 'API Integration', estimatedHours: 10 },
+      { title: 'Push Notifications', estimatedHours: 4 },
+      { title: 'Offline Support', estimatedHours: 6 },
+    ],
+    testing: [
+      { title: 'Device Testing (iOS)', estimatedHours: 5 },
+      { title: 'Device Testing (Android)', estimatedHours: 5 },
+      { title: 'Bug Fixing', estimatedHours: 8 },
+      { title: 'Performance Optimization', estimatedHours: 4 },
+    ],
+    delivery: [
+      { title: 'App Store Submission', estimatedHours: 3 },
+      { title: 'Play Store Submission', estimatedHours: 3 },
+      { title: 'Client Training', estimatedHours: 2 },
+    ],
+  },
+  design: {
+    design: [
+      { title: 'Brand Research & Moodboard', estimatedHours: 4 },
+      { title: 'Logo Concepts (3 variations)', estimatedHours: 8 },
+      { title: 'Brand Guidelines', estimatedHours: 6 },
+      { title: 'Marketing Materials', estimatedHours: 8 },
+    ],
+    development: [],
+    testing: [
+      { title: 'Client Feedback Round 1', estimatedHours: 2 },
+      { title: 'Revisions Round 1', estimatedHours: 4 },
+      { title: 'Client Feedback Round 2', estimatedHours: 2 },
+    ],
+    delivery: [
+      { title: 'Final Files Export', estimatedHours: 2 },
+      { title: 'Asset Handover', estimatedHours: 1 },
+    ],
+  },
+};
+
+// Fallback for unknown types
+const DEFAULT_TEMPLATE = WORKFLOW_TEMPLATES.web;
+
+/**
+ * Distribute tasks across a timeline
+ */
+function distributeTasks(tasks, startDate, endDate, totalTasks) {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const totalDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
+  const daysPerTask = Math.max(1, Math.floor(totalDays / totalTasks));
+
+  return tasks.map((task, index) => {
+    const taskDate = new Date(start);
+    taskDate.setDate(start.getDate() + Math.min(index * daysPerTask, totalDays - 1));
+    return { ...task, dueDate: taskDate };
+  });
+}
+
+/**
+ * Main function: generate tasks for a project
+ */
+function generateProjectTasks(project, assignedUserIds) {
+  const template = WORKFLOW_TEMPLATES[project.type] || DEFAULT_TEMPLATE;
+  const start = new Date(project.startDate || Date.now());
+  const end = new Date(project.deadline);
+  const totalDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
+
+  // Phase distribution (percentages of total timeline)
+  const phaseDuration = {
+    design: 0.20,
+    development: 0.50,
+    testing: 0.20,
+    delivery: 0.10,
+  };
+
+  const allTasks = [];
+  let phaseStart = new Date(start);
+
+  const phases = ['design', 'development', 'testing', 'delivery'];
+
+  phases.forEach((phase) => {
+    const phaseTasks = template[phase] || [];
+    if (phaseTasks.length === 0) return;
+
+    const phaseDays = Math.floor(totalDays * phaseDuration[phase]);
+    const phaseEnd = new Date(phaseStart);
+    phaseEnd.setDate(phaseStart.getDate() + phaseDays);
+
+    const tasksWithDates = distributeTasks(phaseTasks, phaseStart, phaseEnd, phaseTasks.length);
+
+    tasksWithDates.forEach((task, idx) => {
+      // Round-robin assign tasks to team members
+      const assignedUser = assignedUserIds.length > 0
+        ? [assignedUserIds[idx % assignedUserIds.length]]
+        : [];
+
+      allTasks.push({
+        ...task,
+        phase,
+        assignedTo: assignedUser,
+        isAutoGenerated: true,
+        status: 'pending',
+        priority: phase === 'delivery' ? 'high' : 'medium',
+        order: allTasks.length,
+      });
+    });
+
+    phaseStart = new Date(phaseEnd);
+    phaseStart.setDate(phaseStart.getDate() + 1);
+  });
+
+  return allTasks;
+}
+
+module.exports = { generateProjectTasks, WORKFLOW_TEMPLATES };
